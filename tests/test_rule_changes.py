@@ -172,7 +172,7 @@ class ReportTest(unittest.TestCase):
                 (root / "knip.json").write_text(json.dumps(rules), encoding="utf-8")
                 (root / "gate.py").write_text(gate, encoding="utf-8")
                 git(root, "add", ".")
-                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "x")
+                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
 
             git(root, "init", "-q")
             commit({"rules": {"exports": "error"}}, "a = 1\n")
@@ -199,15 +199,15 @@ class ReportTest(unittest.TestCase):
             root = Path(directory)
             git(root, "init", "-q")
             (root / "web").mkdir()
-            (root / "a.ts").write_text("// one\n// two\n", encoding="utf-8")
+            (root / "a.py").write_text('"""one\ntwo"""\n', encoding="utf-8")
             for limit in (1, 2):
-                (root / "web/comments-baseline.json").write_text(json.dumps({"files": {"a.ts": limit}}), encoding="utf-8")
+                (root / "web/comments-baseline.json").write_text(json.dumps({"files": {"a.py": limit}}), encoding="utf-8")
                 git(root, "add", ".")
-                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "x")
+                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
 
             text = collect(root, "HEAD~1").markdown()
 
-        self.assertIn("web/comments-baseline.json: limit raised: a.ts: `1` → `2` (no new comment text", text)
+        self.assertIn("web/comments-baseline.json: limit raised: a.py: `1` → `2` (no new comment text", text)
 
     def test_silent_when_nothing_is_loosened(self):
         self.assertIn("No rule was loosened", Report([], [], None, [], [], []).markdown())
@@ -263,7 +263,7 @@ sys.exit(bool(found))
                 for name, text in files.items():
                     (root / name).write_text(text, encoding="utf-8")
                 git(root, "add", ".")
-                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "x")
+                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
             changes = collect(root, "HEAD~1").changes
             result = recheck(root, "HEAD~1", changes, {"knip.json": "python3 check.py"}, ())
             self.assertEqual(len(git(root, "worktree", "list").splitlines()), 1)
