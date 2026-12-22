@@ -1,0 +1,27 @@
+name: Rule changes
+description: Show where a pull request loosens its own static analysis rules, and run the checks again under the rules of the base.
+
+inputs:
+  base:
+    description: Ref the pull request is compared against.
+    required: true
+  checker:
+    description: Files that define the check itself, one per line. A change in them asks for a manual read.
+    default: ''
+  recheck:
+    description: "Lines of `rule file: command`. The command runs under the rules of the base when the rule file is loosened, with the merge base in $BASE."
+    default: ''
+  link:
+    description: Untracked directories the commands need besides node_modules, one per line.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        CHECKER: ${{ inputs.checker }}
+        RECHECK: ${{ inputs.recheck }}
+        LINK: ${{ inputs.link }}
+      run: python3 "$GITHUB_ACTION_PATH/rule_changes.py" --base "$BASE" --checker "$CHECKER" --recheck "$RECHECK" --link "$LINK"
