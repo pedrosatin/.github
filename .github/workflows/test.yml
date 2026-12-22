@@ -1,0 +1,27 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rule-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+      - name: Run the action on its own change
+        if: github.event_name == 'pull_request'
+        uses: ./rule-changes
+        with:
+          base: HEAD^1
+          checker: |
+            .github/workflows/test.yml
