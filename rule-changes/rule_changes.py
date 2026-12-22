@@ -35,11 +35,12 @@ class Report:
     checker: list[str]
     unreadable: list[str]
     deleted: list[str] = field(default_factory=list)
+    baseline_path: str = BASELINE
 
     def lines(self) -> list[tuple[str, str]]:
         """Pairs of the file to annotate and the text."""
         lines = [(change.path, f"{change.path}: {change}") for change in self.changes]
-        lines += [(BASELINE, f"{BASELINE}: {item}") for item in self.baseline]
+        lines += [(self.baseline_path, f"{self.baseline_path}: {item}") for item in self.baseline]
         lines += self.suppressions
         lines += [(path, f"{path}: could not be parsed, compare it by hand") for path in self.unreadable]
         lines += [(path, f"{path}: the rule file was deleted") for path in self.deleted]
@@ -72,10 +73,11 @@ def collect(root: Path, base: str, checker_files: tuple[str, ...] = ()) -> Repor
             continue
         if not (root / path).is_file():
             report.deleted.append(path)
-        if path != BASELINE:
+        if Path(path).name != BASELINE:
             report.changes += compare_rules(path, before, after)
             continue
-        old_lines = Counter(line.strip() for name in changed for line in (show_file(root, base, name) or "").splitlines())
+        old_lines = Counter(line.strip() for name in {*changed, *after.get("files", {})} for line in (show_file(root, base, name) or "").splitlines())
+        report.baseline_path = path
         report.baseline = raised_baseline(before, after, old_lines, lambda name: read_file(root, name))
         if report.baseline:
             report.totals = sum(before.get("files", {}).values()), sum(after.get("files", {}).values())

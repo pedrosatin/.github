@@ -36,6 +36,15 @@ def show(value: object) -> str:
     return f"`{' '.join(text.replace('`', '').split())}`"
 
 
+def named_severity(value: object, key: tuple[str, ...]) -> object:
+    """Oxlint also accepts 0, 1 and 2, alone or as the first item of a list."""
+    if key[-2:-1] not in {("rules",), ("categories",)}:
+        return value
+    if isinstance(value, list) and value:
+        return [named_severity(value[0], key), *value[1:]]
+    return ("off", "warn", "error")[value] if type(value) is int and 0 <= value <= 2 else value
+
+
 def list_leaves(items: list, key: tuple[str, ...]) -> Iterator[tuple[tuple[str, ...], object]]:
     if str(items[0]) in SEVERITY:
         yield key, items[0]
@@ -49,6 +58,7 @@ def list_leaves(items: list, key: tuple[str, ...]) -> Iterator[tuple[tuple[str, 
 
 def leaves(value: object, key: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], object]]:
     """Yield every setting by path; `["warn", {"max": 15}]` becomes a severity and one leaf per option."""
+    value = named_severity(value, key)
     if isinstance(value, dict):
         for name, item in value.items():
             if key or name not in NOT_RULES:

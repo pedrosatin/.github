@@ -18,15 +18,17 @@ from rule_diff import Change
 
 def is_named_dependency(change: Change) -> bool:
     """Knip rejects an ignored dependency that is not installed, so both have to arrive in the same change."""
-    return change.key[-1:] in {("ignoreDependencies",), ("ignoreBinaries",)} and not any(
-        "*" in str(item) for item in change.after or []
+    return change.key[-1:] in {("ignoreDependencies",), ("ignoreBinaries",)} and all(
+        re.fullmatch(r"[@\w./-]+", str(item)) for item in change.after or []
     )
 
 
 def undo(rules: dict, change: Change) -> None:
     *parents, last = change.key
     for name in parents:
-        rules = rules.setdefault(name, {})
+        if not isinstance(rules.get(name), dict):
+            rules[name] = {}
+        rules = rules[name]
     if change.before is None:
         rules.pop(last, None)
     else:
@@ -78,7 +80,8 @@ def run_check(command: str, directory: Path, base: str) -> tuple[int, list[str]]
 
 
 def same_line(line: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"\d+", "N", line))
+    without_times = re.sub(r"\b\d+(?:\.\d+)?\s?(?:[mµn]?s|m)\b", "T", line)
+    return re.sub(r"\s+", " ", re.sub(r"\d+", "N", without_times))
 
 
 def added_lines(before: list[str], after: list[str]) -> list[str]:

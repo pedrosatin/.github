@@ -91,6 +91,18 @@ class CompareRulesTest(unittest.TestCase):
         self.assertEqual(kinds({"line-length": 120}, {"line-length": "120"}), [("option changed", "line-length")])
         self.assertEqual(kinds({"ignore": "a"}, {"ignore": ["a", "b"]}), [("new exclusion", "ignore")])
 
+    def test_reads_numeric_severities(self):
+        before = {"rules": {"no-eval": "error", "max-depth": ["error", 2]}, "categories": {"suspicious": 2}}
+
+        self.assertEqual(kinds(before, {**before, "rules": {**before["rules"], "no-eval": [0]}}), [("turned off", "rules.no-eval")])
+        self.assertEqual(kinds(before, {**before, "rules": {**before["rules"], "no-eval": 1}}), [("downgraded", "rules.no-eval")])
+        self.assertEqual(kinds(before, {**before, "rules": {**before["rules"], "no-eval": [2]}}), [])
+        self.assertEqual(kinds(before, {**before, "categories": {"suspicious": 0}}), [("turned off", "categories.suspicious")])
+        self.assertEqual(
+            [kind for kind, _ in kinds(before, {**before, "overrides": [{"files": ["src/**"], "rules": {"no-eval": [0]}}]})],
+            ["turned off"],
+        )
+
     def test_override_order_does_not_matter(self):
         tests = {"files": ["**/*.test.ts"], "rules": {"max-params": "off"}}
         scripts = {"files": ["scripts/**"], "rules": {"no-console": "off"}}
@@ -182,6 +194,21 @@ class ReportTest(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith(("::error", "## y"))])
         self.assertTrue(lines[-1].startswith("::warning file=a%2Cb%3Ac.json,title=Rule changes::"))
 
+    def test_baseline_in_a_subdirectory_with_an_untouched_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-q")
+            (root / "web").mkdir()
+            (root / "a.ts").write_text("// one\n// two\n", encoding="utf-8")
+            for limit in (1, 2):
+                (root / "web/comments-baseline.json").write_text(json.dumps({"files": {"a.ts": limit}}), encoding="utf-8")
+                git(root, "add", ".")
+                git(root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "x")
+
+            text = collect(root, "HEAD~1").markdown()
+
+        self.assertIn("web/comments-baseline.json: limit raised: a.ts: `1` → `2` (no new comment text", text)
+
     def test_silent_when_nothing_is_loosened(self):
         self.assertIn("No rule was loosened", Report([], [], None, [], [], []).markdown())
 
@@ -197,6 +224,17 @@ class BaseRulesTest(unittest.TestCase):
 
         self.assertTrue(is_named_dependency(named))
         self.assertFalse(is_named_dependency(pattern))
+
+    def test_a_pattern_is_not_a_named_dependency(self):
+        for pattern in (".+", "(a|b)", "^x", "@scope/*"):
+            self.assertFalse(is_named_dependency(self.change(("ignoreDependencies",), "new exclusion", [], [pattern])))
+        self.assertTrue(is_named_dependency(self.change(("ignoreDependencies",), "new exclusion", [], ["@scope/a.b-c"])))
+
+    def test_undo_survives_a_parent_of_another_type(self):
+        rules = {"ignoreIssues": "x"}
+        undo(rules, self.change(("ignoreIssues", "a.ts"), "no longer listed", ["types"], None))
+
+        self.assertEqual(rules, {"ignoreIssues": {"a.ts": ["types"]}})
 
     def test_undo_restores_only_the_loosened_keys(self):
         rules = {"rules": {"exports": "off"}, "ignore": ["a", "b"], "ignoreIssues": {"x": ["types"]}, "entry": ["new"]}
@@ -248,6 +286,9 @@ sys.exit(bool(found))
 
     def test_line_numbers_do_not_make_a_finding_new(self):
         self.assertEqual(added_lines(["a.ts:3 x", "Found 1"], ["a.ts:9 x", "a.ts:12 x", "Found 2"]), ["a.ts:12 x"])
+
+    def test_times_do_not_make_a_line_new(self):
+        self.assertEqual(added_lines(["Finished in 1.02s on 200 files"], ["Finished in 980ms on 201 files"]), [])
 
     def test_reads_the_recheck_lines(self):
         self.assertEqual(parse_rechecks(["a.json: npm run lint -- x:y\n\n"]), {"a.json": "npm run lint -- x:y"})
